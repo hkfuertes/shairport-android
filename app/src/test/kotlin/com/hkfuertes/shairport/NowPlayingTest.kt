@@ -20,7 +20,46 @@ class NowPlayingTest {
         assertEquals(2_000L, progress.position)
     }
 
-    /** Linked volume: what we send the sender maps back to the same index, so it never echoes. */
+    @Test
+    fun senderVolumeDoesNotEchoThroughDelayedBroadcasts() {
+        val changes = VolumeSync.Changes(5)
+        var actual = 5
+        val sent = mutableListOf<Int>()
+        fun broadcast() {
+            if (changes.observe(actual)) sent.add(actual)
+        }
+        fun airplay(index: Int) {
+            changes.applied(index)
+            actual = index
+        }
+
+        // The logged failure: the hub advances while broadcasts for Android's previous update arrive.
+        airplay(6)
+        repeat(5) { broadcast() }
+        airplay(7)
+        airplay(9)
+        repeat(5) { broadcast() } // delayed notifications read current volume, not their old extras
+        assertEquals(emptyList<Int>(), sent)
+
+        actual = 10 // one genuine hardware/local change, with duplicate notifications
+        repeat(5) { broadcast() }
+        assertEquals(listOf(10), sent)
+        airplay(10) // sender acknowledges our command
+        repeat(5) { broadcast() }
+        assertEquals(listOf(10), sent)
+
+        airplay(15)
+        actual = 12 // Android clamps the requested volume
+        changes.applied(actual)
+        broadcast()
+        assertEquals(listOf(10), sent)
+
+        actual = 9 // another genuine change must still work
+        repeat(5) { broadcast() }
+        assertEquals(listOf(10, 9), sent)
+    }
+
+    /** Linked volume: converting to sender units and back preserves Android's index. */
     @Test
     fun senderVolumeRoundTrips() {
         for (max in listOf(15, 25, 100, 160)) {

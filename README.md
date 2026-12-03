@@ -73,6 +73,40 @@ Apps signed with the same key can take what the receiver plays, as it plays it, 
 - No realtime priority for the player thread: watch for underruns under load.
 - armeabi-v7a verified only on the POCO in 32-bit mode, not on a 32-bit-only device.
 
+## Diagnose disconnects and volume changes
+
+Use Android's own rotating logger; no root or custom file logger needed. Run once per boot
+(stop an existing capture before starting another), replacing `SERIAL` with the target device:
+
+```sh
+adb -s SERIAL shell '
+  umask 077
+  dir=/data/local/tmp/shairport-debug
+  mkdir -p "$dir" && chmod 700 "$dir" || exit 1
+  nohup logcat -b main -b system -b crash -v threadtime -T 1 \
+    -f "$dir/logcat.txt" -r 4096 -n 3 "*:V" \
+    </dev/null >"$dir/launcher.log" 2>&1 &
+  echo $! > "$dir/pid"
+  sleep 1
+  kill -0 "$(cat "$dir/pid")"
+'
+```
+
+This captures Shairport, volume broadcasts, audio/network services and crashes across app
+restarts and USB disconnections (not reboots). Rotation keeps approximately 16 MiB.
+The app logs both volume directions, queued/sent commands, antiecho decisions and engine
+lifecycle events. Leave Android volume unchanged while reproducing the issue; note the time
+and whether the sender or hardware buttons were touched.
+
+Stop and retrieve **outside the repository**:
+
+```sh
+adb -s SERIAL shell 'kill "$(cat /data/local/tmp/shairport-debug/pid)" && rm /data/local/tmp/shairport-debug/pid'
+adb -s SERIAL pull /data/local/tmp/shairport-debug /tmp/shairport-debug
+```
+
+Logs can contain track names, device identifiers and network details; keep them private.
+
 ## Build
 
 Everything builds in Docker from a clean clone; the host needs nothing else:
