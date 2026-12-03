@@ -9,6 +9,7 @@
 # Stages: ndk -> deps -> engine (+ engine-src) -> apk (Shairport), and sdk -> plugin.
 
 ARG DEBIAN=debian:bookworm@sha256:f37a335e82bca302e955fa39f9dfe28f1be618f016f8a2b56318e5a5111afc26
+ARG DIAGNOSTIC_LOGS=0
 
 FROM ${DEBIAN} AS ndk
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -43,6 +44,7 @@ RUN build-deps.sh armeabi-v7a
 
 # Shairport Sync and NQPTP sources: pinned upstream commits plus our patches.
 FROM ndk AS engine-src
+ARG DIAGNOSTIC_LOGS
 RUN <<'EOF'
 set -eu
 get() {
@@ -55,8 +57,12 @@ get nqptp ab8fb67483411640fd7f1e193889482f2421c37c 3e90e2ea1f52f5c1559a5a46b2cda
 EOF
 COPY native/patches /patches
 # Each project's patches in file-name order; see native/patches/README.md.
-RUN for d in shairport-sync nqptp; do \
-      for p in /patches/$d/*.patch; do patch -d /src/$d -p1 < "$p" || exit 1; done; \
+RUN case "$DIAGNOSTIC_LOGS" in 0|1) ;; *) echo 'DIAGNOSTIC_LOGS must be 0 or 1' >&2; exit 1;; esac; \
+    for d in shairport-sync nqptp; do \
+      for p in /patches/$d/*.patch; do \
+        if [ "$DIAGNOSTIC_LOGS" = 0 ] && [ "${p##*/}" = 0011-android-log-volume-control-events.patch ]; then continue; fi; \
+        patch -d /src/$d -p1 < "$p" || exit 1; \
+      done; \
       (cd /src/$d && autoreconf -fi) || exit 1; \
     done
 
@@ -98,6 +104,7 @@ RUN curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-1
     && "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0' >/dev/null
 
 FROM sdk AS apk
+ARG DIAGNOSTIC_LOGS
 WORKDIR /work
 COPY gradlew build.gradle settings.gradle gradle.properties ./
 COPY gradle gradle
@@ -107,7 +114,9 @@ COPY --from=engine /out build/jniLibs
 # adb install -r) stays stable.
 RUN --mount=type=cache,target=/root/.gradle \
     --mount=type=secret,id=debug_keystore,target=/root/.android/debug.keystore \
-    ./gradlew --no-daemon --console=plain :app:testReleaseUnitTest :app:assembleRelease
+    ./gradlew --no-daemon --console=plain -PdiagnosticLogs="$DIAGNOSTIC_LOGS" :app:testReleaseUnitTest :app:assembleRelease
+COPY tests/diagnostic-logs/check.py /tmp/check-diagnostic-logs.py
+RUN python3 /tmp/check-diagnostic-logs.py app/build/outputs/apk/release/app-release.apk "$DIAGNOSTIC_LOGS"
 # Shairport's native code looks up Engine's callbacks by name and signature (android.c): fail
 # here, not on the device, if R8 renamed them (proguard-rules.pro).
 COPY --from=engine-src /src/shairport-sync/android.c /tmp/android.c

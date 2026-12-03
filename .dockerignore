@@ -12,4 +12,5 @@
 !kiosk-plugin
 kiosk-plugin/dist
 !tests/aaudio
+!tests/diagnostic-logs
 native/**/*.md

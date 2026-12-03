@@ -63,17 +63,25 @@ object Engine {
 
     /** A [NowPlaying] button or control, from ReceiverService. */
     fun remote(command: Int) {
-        if (command in NowPlaying.PLAY..NowPlaying.PREVIOUS) remote.execute { remoteCommand(command) }
+        if (command in NowPlaying.PLAY..NowPlaying.PREVIOUS) remote.execute {
+            if (BuildConfig.DIAGNOSTIC_LOGS) Log.i(TAG, "Remote command=$command")
+            remoteCommand(command)
+        }
     }
 
-    /**
-     * Linked volume (EngineService): Android's music volume becomes the sender's, unless it already
-     * is, as when VolumeSync has just set it from the sender's: no echo.
-     */
+    /** VolumeSync forwards genuine local changes only; never infer their origin from a stale hub. */
     fun senderVolume(index: Int, max: Int) {
         val volume = airplayVolume
-        if (volume.isNaN() || VolumeSync.toIndex(volume, max) == index) return
-        remote.execute { remoteVolume(VolumeSync.toAirplayVolume(index, max)) }
+        if (BuildConfig.DIAGNOSTIC_LOGS) Log.i(TAG, "Volume local Android=$index/$max hubDb=$volume ready=${!volume.isNaN()}")
+        if (volume.isNaN()) return
+        val target = VolumeSync.toAirplayVolume(index, max)
+        if (BuildConfig.DIAGNOSTIC_LOGS) Log.i(TAG, "Volume queued Android -> AirPlay targetDb=$target")
+        remote.execute {
+            val startedAt = if (BuildConfig.DIAGNOSTIC_LOGS) android.os.SystemClock.elapsedRealtime() else 0L
+            if (BuildConfig.DIAGNOSTIC_LOGS) Log.i(TAG, "Volume sending Android -> AirPlay targetDb=$target hubDb=$airplayVolume")
+            remoteVolume(target)
+            if (BuildConfig.DIAGNOSTIC_LOGS) Log.i(TAG, "Volume send finished targetDb=$target elapsedMs=${android.os.SystemClock.elapsedRealtime() - startedAt}")
+        }
     }
 
     /**
@@ -86,6 +94,9 @@ object Engine {
         title: ByteArray?, artist: ByteArray?, album: ByteArray?, artwork: ByteArray?,
         state: Int, durationMs: Long, positionMs: Long, airplayVolume: Double, airplay2: Boolean,
     ) {
+        if (BuildConfig.DIAGNOSTIC_LOGS && this.airplayVolume.compareTo(airplayVolume) != 0) {
+            Log.i(TAG, "Volume hubDb=${this.airplayVolume} -> $airplayVolume state=$state remote=$airplay2")
+        }
         this.airplayVolume = airplayVolume
         fun text(bytes: ByteArray?) = bytes?.let { String(it, Charsets.UTF_8) }
         val data = Bundle().apply {
@@ -193,11 +204,13 @@ class EngineService : Service() {
         Os.setenv("NQPTP_SHM_DIRECTORY", intent.getStringExtra(EXTRA_SHM_DIRECTORY).orEmpty(), true)
         if (intent.getBooleanExtra(EXTRA_LINKED_VOLUME, false)) followMusicVolume()
         val arguments = requireNotNull(intent.getStringArrayExtra(EXTRA_ARGUMENTS))
+        if (BuildConfig.DIAGNOSTIC_LOGS) Log.i(TAG, "Engine starting linkedVolume=${intent.getBooleanExtra(EXTRA_LINKED_VOLUME, false)}")
         Thread({ Engine.run(arguments) }, "shairport").start()
         // ReceiverService's way in: the now playing notification's controls, the audio tap.
         return Messenger(Handler(Looper.getMainLooper()) { message ->
             when (message.what) {
                 MSG_REMOTE_COMMAND -> Engine.remote(message.arg1)
+                MSG_LOCAL_VOLUME -> Engine.senderVolume(message.arg1, message.arg2)
                 MSG_TAP -> Engine.audioTap(
                     AudioTapService.parcelable(message.data, AudioTapService.KEY_SOCKET)?.detachFd() ?: -1,
                     message.data.getBoolean(AudioTapService.KEY_SILENT),
@@ -218,13 +231,17 @@ class EngineService : Service() {
             val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
             val index = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
             Engine.tapVolume((index * 100f / max).roundToInt())
-            Engine.senderVolume(index, max)
         }
         update()
         // Not in the SDK, but AudioService sends it on every volume change (a protected system broadcast).
         val filter = IntentFilter("android.media.VOLUME_CHANGED_ACTION")
         val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) = update()
+            override fun onReceive(context: Context, intent: Intent) {
+                if (BuildConfig.DIAGNOSTIC_LOGS) Log.i(TAG, "Volume broadcast stream=${intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1)} " +
+                    "old=${intent.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", -1)} " +
+                    "new=${intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1)}")
+                if (intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1) == AudioManager.STREAM_MUSIC) update()
+            }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(receiver, filter, RECEIVER_NOT_EXPORTED)
@@ -235,6 +252,7 @@ class EngineService : Service() {
     }
 
     override fun onDestroy() {
+        if (BuildConfig.DIAGNOSTIC_LOGS) Log.i(TAG, "Engine service destroyed; requesting engine stop")
         volumeReceiver?.let { unregisterReceiver(it) }
         if (started) Engine.stop() // Shairport's exit ends this process
         super.onDestroy()
@@ -262,6 +280,8 @@ class EngineService : Service() {
         const val MSG_REMOTE_COMMAND = 4
         /** To the engine, data: AudioTapService's KEY_SOCKET (none: no tap) and KEY_SILENT. */
         const val MSG_TAP = 5
+        /** To the engine: a genuine local music volume change (arg1: index, arg2: maximum). */
+        const val MSG_LOCAL_VOLUME = 6
         private const val TAG = "Shairport"
         private var started = false
     }

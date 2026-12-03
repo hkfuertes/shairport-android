@@ -73,17 +73,58 @@ Apps signed with the same key can take what the receiver plays, as it plays it, 
 - No realtime priority for the player thread: watch for underruns under load.
 - armeabi-v7a verified only on the POCO in 32-bit mode, not on a 32-bit-only device.
 
+## Diagnose disconnects and volume changes
+
+Detailed Kotlin and native volume diagnostics are **disabled by default** (`DIAGNOSTIC_LOGS=0`).
+Build an opt-in diagnostic APK with `make DIAGNOSTIC_LOGS=1`, then install it on the target device.
+Normal warnings and errors remain enabled in both builds. For Gradle builds outside Docker, use
+`make jnilibs DIAGNOSTIC_LOGS=1` and `./gradlew -PdiagnosticLogs=1 :app:assembleRelease` together.
+The build checks that diagnostic strings are absent/present in the APK according to the flag.
+
+Use Android's own rotating logger; no root or custom file logger needed. Run once per boot
+(stop an existing capture before starting another), replacing `SERIAL` with the target device:
+
+```sh
+adb -s SERIAL shell '
+  umask 077
+  dir=/data/local/tmp/shairport-debug
+  mkdir -p "$dir" && chmod 700 "$dir" || exit 1
+  nohup logcat -b main -b system -b crash -v threadtime -T 1 \
+    -f "$dir/logcat.txt" -r 4096 -n 3 "*:V" \
+    </dev/null >"$dir/launcher.log" 2>&1 &
+  echo $! > "$dir/pid"
+  sleep 1
+  kill -0 "$(cat "$dir/pid")"
+'
+```
+
+This captures Shairport, volume broadcasts, audio/network services and crashes across app
+restarts and USB disconnections (not reboots). Rotation keeps approximately 16 MiB.
+The app logs both volume directions, queued/sent commands, antiecho decisions and engine
+lifecycle events. Leave Android volume unchanged while reproducing the issue; note the time
+and whether the sender or hardware buttons were touched.
+
+Stop and retrieve **outside the repository**:
+
+```sh
+adb -s SERIAL shell 'kill "$(cat /data/local/tmp/shairport-debug/pid)" && rm /data/local/tmp/shairport-debug/pid'
+adb -s SERIAL pull /data/local/tmp/shairport-debug /tmp/shairport-debug
+```
+
+Logs can contain track names, device identifiers and network details; keep them private.
+
 ## Build
 
 Everything builds in Docker from a clean clone; the host needs nothing else:
 
 ```sh
-make           # build/app-release.apk and build/kiosk-plugin/
+make           # build/app-release.apk and build/kiosk-plugin/, diagnostic logs disabled
 make install   # and adb install -r
 ```
 
 The [Dockerfile](Dockerfile) downloads the NDK and the pinned, checksum-verified dependencies (static libraries, Shairport Sync, NQPTP), applies [`native/patches`](native/patches/README.md), builds both ABIs, then the APK and the plugin; Docker's layer cache stands in for incremental builds. Release builds are signed with the debug key: `~/.android/debug.keystore`, when it exists, is passed as a build secret, so installs keep the AirPlay device ID (it comes from `ANDROID_ID`, which depends on the signing key).
 
+- `make DIAGNOSTIC_LOGS=1`: opt in to detailed volume/lifecycle logging in Kotlin and native code.
 - `make plugin`: only the plugin, in `build/kiosk-plugin`.
 - `make jnilibs`: only the engine, in `build/jniLibs` (for Gradle or Android Studio outside Docker).
 - `make src`: the patched upstream sources, in `build/src`.

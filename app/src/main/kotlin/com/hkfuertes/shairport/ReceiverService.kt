@@ -86,6 +86,7 @@ class ReceiverService : Service() {
             val ipv4 = properties.linkAddresses.firstOrNull { it.address is Inet4Address }
                 ?.address?.hostAddress ?: return
             if (ipv4 == EngineStatus.address) return
+            if (BuildConfig.DIAGNOSTIC_LOGS) Log.i(TAG, "Wi-Fi address changed network=$network")
             // After a reconnect the POCO filters multicast again although the lock is held;
             // re-acquiring it re-applies it (otherwise mDNS queries never arrive).
             multicastLock?.run {
@@ -95,11 +96,15 @@ class ReceiverService : Service() {
             EngineStatus.wifiAddress(ipv4)
         }
 
-        override fun onLost(network: Network) = EngineStatus.wifiAddress(null)
+        override fun onLost(network: Network) {
+            Log.w(TAG, "Wi-Fi network lost network=$network")
+            EngineStatus.wifiAddress(null)
+        }
     }
 
     /** Applies setting changes from any source (settings screen or adb's SettingsReceiver). */
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { preferences, key ->
+        if (BuildConfig.DIAGNOSTIC_LOGS) Log.i(TAG, "Setting changed key=$key")
         if (key == Prefs.RECEIVER_ENABLED && !preferences.getBoolean(Prefs.RECEIVER_ENABLED, true)) stopSelf()
         else if (key == Prefs.NOW_PLAYING) nowPlaying.enabled = preferences.getBoolean(Prefs.NOW_PLAYING, false)
         else onWorker { startEngine() } // no-op unless the resulting configuration changed
@@ -107,11 +112,15 @@ class ReceiverService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        if (BuildConfig.DIAGNOSTIC_LOGS) Log.i(TAG, "Receiver service created")
         Prefs.get(this).registerOnSharedPreferenceChangeListener(preferenceListener)
         AudioTapService.addListener(tapListener)
         createNotificationChannel()
         acquireWifiLocks()
-        volumeSync = VolumeSync(this).also { it.start() }
+        volumeSync = VolumeSync(this) { index, max ->
+            runCatching { engineControl?.send(Message.obtain(null, EngineService.MSG_LOCAL_VOLUME, index, max)) }
+                .onFailure { Log.w(TAG, "Could not forward local volume", it) }
+        }.also { it.start() }
         nowPlaying = NowPlaying(this, ::remote)
         nowPlaying.enabled = Prefs.get(this).getBoolean(Prefs.NOW_PLAYING, false)
         EngineStatus.wifiAddress(wifiAddress())
@@ -137,6 +146,7 @@ class ReceiverService : Service() {
     }
 
     override fun onDestroy() {
+        if (BuildConfig.DIAGNOSTIC_LOGS) Log.i(TAG, "Receiver service destroyed")
         runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(wifiCallback) }
         Prefs.get(this).unregisterOnSharedPreferenceChangeListener(preferenceListener)
         AudioTapService.removeListener(tapListener)
@@ -187,6 +197,7 @@ class ReceiverService : Service() {
             notifyForeground(getString(R.string.notification_active, name))
             return
         }
+        if (BuildConfig.DIAGNOSTIC_LOGS) Log.i(TAG, "Starting/reconfiguring engine airplay2=$airplay2 linkedVolume=${Prefs.linkedVolume(preferences)}")
         stopEngine()
         awaitEngineExit() // also one left by a previous instance of this service
         val configFile = File(filesDir, CONFIG_FILE)
@@ -215,6 +226,7 @@ class ReceiverService : Service() {
         val startedAt = SystemClock.elapsedRealtime()
         val connection = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName, service: IBinder) {
+                if (BuildConfig.DIAGNOSTIC_LOGS) Log.i(TAG, "Engine service connected")
                 engineControl = Messenger(service)
                 EngineStatus.shairportRunning(true)
                 sendTap()
@@ -254,6 +266,7 @@ class ReceiverService : Service() {
     }
 
     private fun stopEngine() {
+        if (BuildConfig.DIAGNOSTIC_LOGS) Log.i(TAG, "Stopping engine bound=${engine != null}")
         engine?.let { runCatching { unbindService(it) } } // EngineService.onDestroy stops Shairport
         engine = null
         engineControl = null
