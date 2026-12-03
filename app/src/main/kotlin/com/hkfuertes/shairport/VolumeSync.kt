@@ -34,7 +34,7 @@ class VolumeSync(private val context: Context, private val localVolume: (Int, In
             // Read the current index: a delayed broadcast's extras can describe an obsolete change.
             val index = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
             val changed = changes.observe(index)
-            Log.i(TAG, "Volume music observed=$index changed=$changed")
+            if (BuildConfig.DIAGNOSTIC_LOGS) Log.i(TAG, "Volume music observed=$index changed=$changed")
             if (changed && Prefs.linkedVolume(preferences)) {
                 localVolume(index, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC))
             }
@@ -53,7 +53,7 @@ class VolumeSync(private val context: Context, private val localVolume: (Int, In
         } else {
             context.registerReceiver(receiver, filter)
         }
-        Log.i(TAG, "Listening for Shairport metadata on 127.0.0.1:$port")
+        if (BuildConfig.DIAGNOSTIC_LOGS) Log.i(TAG, "Listening for Shairport metadata on 127.0.0.1:$port")
         Thread(::listen, "airplay-metadata").start()
     }
 
@@ -70,7 +70,7 @@ class VolumeSync(private val context: Context, private val localVolume: (Int, In
             try {
                 socket.receive(packet)
             } catch (error: IOException) {
-                Log.i(TAG, "Metadata listener ended closed=${socket.isClosed}: ${error.message}")
+                if (BuildConfig.DIAGNOSTIC_LOGS) Log.i(TAG, "Metadata listener ended closed=${socket.isClosed}: ${error.message}")
                 return
             }
             if (packet.length < 8) continue
@@ -83,11 +83,11 @@ class VolumeSync(private val context: Context, private val localVolume: (Int, In
                 // Play state and track for the status (settings screen, GET_STATUS).
                 "ssnc/snam" -> EngineStatus.senderName(data)
                 "ssnc/pbeg" -> {
-                    Log.i(TAG, "Metadata playback event=$code")
+                    if (BuildConfig.DIAGNOSTIC_LOGS) Log.i(TAG, "Metadata playback event=$code")
                     EngineStatus.playing(true)
                 }
                 "ssnc/pend", "ssnc/disc" -> {
-                    Log.i(TAG, "Metadata playback event=$code")
+                    if (BuildConfig.DIAGNOSTIC_LOGS) Log.i(TAG, "Metadata playback event=$code")
                     EngineStatus.playing(false)
                 }
             }
@@ -96,19 +96,19 @@ class VolumeSync(private val context: Context, private val localVolume: (Int, In
 
     private fun applySenderVolume(airplayVolume: Double) {
         val linked = Prefs.linkedVolume(preferences)
-        Log.i(TAG, "Volume received AirPlay db=$airplayVolume linked=$linked")
+        if (BuildConfig.DIAGNOSTIC_LOGS) Log.i(TAG, "Volume received AirPlay db=$airplayVolume linked=$linked")
         if (!linked) return
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         val index = toIndex(airplayVolume, max)
         val current = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-        Log.i(TAG, "Volume AirPlay -> Android db=$airplayVolume target=$index/$max current=$current")
+        if (BuildConfig.DIAGNOSTIC_LOGS) Log.i(TAG, "Volume AirPlay -> Android db=$airplayVolume target=$index/$max current=$current")
         changes.applied(index)
         if (current != index) {
             // Record the origin before Android can broadcast the resulting volume change.
             audio.setStreamVolume(AudioManager.STREAM_MUSIC, index, AudioManager.FLAG_SHOW_UI)
             changes.applied(audio.getStreamVolume(AudioManager.STREAM_MUSIC)) // includes Android's volume limits
         }
-        Log.i(TAG, "Volume Android observed=${audio.getStreamVolume(AudioManager.STREAM_MUSIC)}/$max after AirPlay target=$index")
+        if (BuildConfig.DIAGNOSTIC_LOGS) Log.i(TAG, "Volume Android observed=${audio.getStreamVolume(AudioManager.STREAM_MUSIC)}/$max after AirPlay target=$index")
     }
 
     /** Only accessed on the main queue; system echoes never become sender commands. */

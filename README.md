@@ -75,6 +75,12 @@ Apps signed with the same key can take what the receiver plays, as it plays it, 
 
 ## Diagnose disconnects and volume changes
 
+Detailed Kotlin and native volume diagnostics are **disabled by default** (`DIAGNOSTIC_LOGS=0`).
+Build an opt-in diagnostic APK with `make DIAGNOSTIC_LOGS=1`, then install it on the target device.
+Normal warnings and errors remain enabled in both builds. For Gradle builds outside Docker, use
+`make jnilibs DIAGNOSTIC_LOGS=1` and `./gradlew -PdiagnosticLogs=1 :app:assembleRelease` together.
+The build checks that diagnostic strings are absent/present in the APK according to the flag.
+
 Use Android's own rotating logger; no root or custom file logger needed. Run once per boot
 (stop an existing capture before starting another), replacing `SERIAL` with the target device:
 
@@ -112,12 +118,13 @@ Logs can contain track names, device identifiers and network details; keep them 
 Everything builds in Docker from a clean clone; the host needs nothing else:
 
 ```sh
-make           # build/app-release.apk and build/kiosk-plugin/
+make           # build/app-release.apk and build/kiosk-plugin/, diagnostic logs disabled
 make install   # and adb install -r
 ```
 
 The [Dockerfile](Dockerfile) downloads the NDK and the pinned, checksum-verified dependencies (static libraries, Shairport Sync, NQPTP), applies [`native/patches`](native/patches/README.md), builds both ABIs, then the APK and the plugin; Docker's layer cache stands in for incremental builds. Release builds are signed with the debug key: `~/.android/debug.keystore`, when it exists, is passed as a build secret, so installs keep the AirPlay device ID (it comes from `ANDROID_ID`, which depends on the signing key).
 
+- `make DIAGNOSTIC_LOGS=1`: opt in to detailed volume/lifecycle logging in Kotlin and native code.
 - `make plugin`: only the plugin, in `build/kiosk-plugin`.
 - `make jnilibs`: only the engine, in `build/jniLibs` (for Gradle or Android Studio outside Docker).
 - `make src`: the patched upstream sources, in `build/src`.

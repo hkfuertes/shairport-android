@@ -7,7 +7,13 @@ android {
     namespace 'com.hkfuertes.shairport'
     compileSdk 35
 
+    buildFeatures {
+        buildConfig true
+    }
+
     defaultConfig {
+        buildConfigField 'boolean', 'DIAGNOSTIC_LOGS',
+            (providers.gradleProperty('diagnosticLogs').getOrElse('0') == '1').toString()
         applicationId 'com.hkfuertes.shairport'
         minSdk 27 // AAudio is reliable from 8.1 (Oboe uses it from there)
         targetSdk 35
