@@ -375,7 +375,7 @@ class ReceiverService : Service() {
         EngineStatus.nqptpRunning(false)
     }
 
-    // No port: Shairport always uses 7000 for AirPlay 2 and 5000 for classic AirPlay.
+    // No port override: use Shairport's defaults, 7000 for AirPlay 2 and 5000 for classic.
     private fun config(preferences: SharedPreferences, name: String, airplay2: Boolean): String {
         val tap = AudioTapService.tap
         return """

@@ -66,10 +66,10 @@ Apps signed with the same key can take what the receiver plays, as it plays it, 
 
 - Control back to the sender (now playing controls, Android's volume) works with AirPlay 2 only: classic AirPlay's (DACP) needs the sender's `_dacp._tcp` service, which the app doesn't browse.
 - Android's volume going back to the sender is untested in AirPlay 2 multi-room groups.
-- The notification's progress can run up to the AirPlay latency (about 2 s) ahead of what is heard.
-- Home app: only the Generic model can be added, and the home hub removes an accessory that switches models. HomeKit pairings live in memory only.
-- Screen off: from Android 14 a Wi-Fi lock only works with the screen on and the app in the foreground. With root, low-latency mode is forced instead; without it the device may stop answering (the POCO does).
-- Ports are fixed: 7000 (AirPlay 2) and 5000 (classic); upstream ignores `general.port`.
+- Earlier versions showed notification progress up to the AirPlay latency (about 2 s) ahead of what was heard; this has not been revalidated with 5.8.2.
+- Home app: earlier testing only allowed adding the Generic model, and the home hub removed the accessory after a model change. These behaviors have not been revalidated with 5.8.2. HomeKit pairings still live in memory only.
+- Screen off: from Android 14 the app's high-performance Wi-Fi lock maps to low-latency mode, which requires the screen to be on and the app in the foreground. With root, the app attempts to force low-latency mode, falling back to high-performance mode; support depends on the ROM. Without root, the receiver may become unreachable with the screen off, as observed on the POCO in earlier testing.
+- The app does not expose a port setting and uses the defaults: 7000 (AirPlay 2) and 5000 (classic). Shairport Sync 5.8.2 itself supports `general.port`.
 - No realtime priority for the player thread: watch for underruns under load.
 - Earlier versions were used on a 32-bit-only Echo Show 5 (2nd Generation). The 5.8.2 engine builds for both ABIs, but its on-device playback validation is still pending.
 
