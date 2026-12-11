@@ -1,0 +1,99 @@
+--- a/android.c
++++ b/android.c
+@@ -188,9 +188,6 @@
+ // mDNS backend "android": Engine.mdnsPublish() registers each service with NsdManager, which has
+ // no TXT update, so a publish replaces the service of the same type.
+ 
+-static char *raop_name, *airplay_name;
+-static int service_port;
+-
+ static JNIEnv *attach(int *attached) {
+   JNIEnv *env = NULL;
+   *attached = 0;
+@@ -219,61 +216,59 @@
+   return array;
+ }
+ 
+-static void publish(JNIEnv *env, const char *type, const char *name, char **txt_records) {
+-  jsize count = 0;
+-  while (txt_records[count] != NULL)
+-    count++;
++static void publish(JNIEnv *env, const mdns_service_record *rec) {
++  jsize count = rec->n;
+   jclass byte_array = (*env)->FindClass(env, "[B");
+   jobjectArray records = (*env)->NewObjectArray(env, count, byte_array, NULL);
+   for (jsize i = 0; i < count; i++) {
+-    jbyteArray record = bytes(env, txt_records[i]);
++    jbyteArray record = bytes(env, mdns_record_get(rec, i));
+     (*env)->SetObjectArrayElement(env, records, i, record);
+     (*env)->DeleteLocalRef(env, record);
+   }
+-  jstring service_type = (*env)->NewStringUTF(env, type);
+-  jbyteArray service_name = bytes(env, name);
++  jstring service_type = (*env)->NewStringUTF(env, rec->service_type);
++  jbyteArray service_name = bytes(env, rec->instance_name);
+   (*env)->CallStaticVoidMethod(env, engine_class, publish_method, service_type, service_name,
+-                               service_port, records);
++                               (jint)rec->port, records);
+   (*env)->DeleteLocalRef(env, service_name);
+   (*env)->DeleteLocalRef(env, service_type);
+   (*env)->DeleteLocalRef(env, records);
+   (*env)->DeleteLocalRef(env, byte_array);
+ }
+ 
+-static int android_update(char **txt_records, char **secondary_txt_records) {
++static int android_start(void) { return 0; }
++
++static void android_publish(const mdns_service_record *rec,
++                            __attribute__((unused)) mdns_put_result why,
++                            __attribute__((unused)) void *ctx) {
+   int attached;
+   JNIEnv *env = attach(&attached);
+   if (env == NULL)
+-    return -1;
+-  if (airplay_name != NULL && secondary_txt_records != NULL)
+-    publish(env, config.regtype2, airplay_name, secondary_txt_records);
+-  if (txt_records != NULL)
+-    publish(env, config.regtype, raop_name, txt_records);
++    return;
++  publish(env, rec); // Engine replaces the same type for both additions and updates.
+   detach(env, attached);
+-  return 0;
+-}
+-
+-static int android_register(char *ap1name, char *ap2name, int port, char **txt_records,
+-                            char **secondary_txt_records) {
+-  raop_name = strdup(ap1name);
+-  airplay_name = ap2name != NULL ? strdup(ap2name) : NULL;
+-  service_port = port;
+-  return android_update(txt_records, secondary_txt_records);
+ }
+ 
+-static void android_unregister(void) {
++static void android_unpublish(__attribute__((unused)) const mdns_service_record *rec,
++                              __attribute__((unused)) void *ctx) {
+   int attached;
+   JNIEnv *env = attach(&attached);
+   if (env == NULL)
+     return;
++  // ponytail: Engine only removes all services; replay survivors until it has per-type removal.
++  // Registry callbacks are serialised, and snapshots already exclude the removed record.
++  static mdns_record_set remaining;
++  mdns_registry_snapshot(&remaining);
+   (*env)->CallStaticVoidMethod(env, engine_class, unpublish_method);
++  for (uint32_t i = 0; i < remaining.count; i++)
++    publish(env, &remaining.rec[i]);
+   detach(env, attached);
+ }
+ 
+ mdns_backend mdns_android = {.name = "android",
+-                             .mdns_register = android_register,
+-                             .mdns_update = android_update,
+-                             .mdns_unregister = android_unregister,
++                             .mdns_start = android_start,
++                             .mdns_stop = NULL,
++                             .mdns_publish = android_publish,
++                             .mdns_unpublish = android_unpublish,
+                              .mdns_dacp_monitor_start = NULL,
+                              .mdns_dacp_monitor_set_id = NULL,
+                              .mdns_dacp_monitor_stop = NULL};

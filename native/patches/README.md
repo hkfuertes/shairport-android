@@ -14,6 +14,14 @@ The Dockerfile's `engine-src` stage applies each directory's patches, in file-na
 - `0010`: `--with-remote-control`: Shairport's metadata hub and remote control without D-Bus, MPRIS or MQTT. A hub watcher hands the track, its cover art file, the player's state, duration and position, the AirPlay volume and whether the session is AirPlay 2 to `Engine.nowPlaying`; `Engine.remoteCommand` and `Engine.remoteVolume` drive the sender, AirPlay 2 only (classic AirPlay's DACP needs mDNS browsing). The DACP monitor gets the cancellation check Bionic needs.
 - `0011` (only applied with `DIAGNOSTIC_LOGS=1`, off by default): volume diagnostics at normal log verbosity: incoming RTSP volume requests, reported volume replies, and player volume applications, correlated by connection ID. No headers, credentials or message bodies are logged.
 
+- `0012`: adapt the Android mDNS backend to Shairport Sync 5.8.2's service registry. Each record supplies its own name, port and TXT attributes. Removing one service replays surviving records after Android's existing unregister-all call.
+
+Host regression check (no device required), after exporting patched sources with `make src`:
+
+```sh
+python3 tests/mdns/check.py build/src/shairport-sync
+```
+
 ## nqptp
 
 - `0001`–`0002`: Bionic library discovery and shared-memory compatibility, including `NQPTP_SHM_DIRECTORY` for Android app storage.
