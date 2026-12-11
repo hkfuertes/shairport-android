@@ -17,8 +17,8 @@ android {
         applicationId 'com.hkfuertes.shairport'
         minSdk 27 // AAudio is reliable from 8.1 (Oboe uses it from there)
         targetSdk 35
-        versionCode 7
-        versionName '0.3.2'
+        versionCode 8
+        versionName '5.8.2'
         testInstrumentationRunner 'android.test.InstrumentationTestRunner'
 
         ndk {
