@@ -1,6 +1,6 @@
 # Shairport
 
-An AirPlay receiver for Android 8.1 or later (arm64 and 32-bit ARM). [Shairport Sync](https://github.com/mikebrady/shairport-sync) 5.8.2 runs inside the app as a JNI library and advertises itself through Android's own mDNS. Classic AirPlay needs no root; AirPlay 2 (multi-room) needs root for [NQPTP](https://github.com/mikebrady/nqptp) 1.2.9, its timing service. With root, Wi-Fi power-save protection also starts automatically with the receiver, whatever the AirPlay version. Verified on a rooted POCO F1 (LineageOS, Android 15, Magisk).
+An AirPlay receiver for Android 8.1 or later (arm64 and 32-bit ARM). [Shairport Sync](https://github.com/mikebrady/shairport-sync) 5.8.2 runs inside the app as a JNI library and advertises itself through Android's own mDNS. Classic AirPlay needs no root; AirPlay 2 (multi-room) needs root for [NQPTP](https://github.com/mikebrady/nqptp) 1.2.9, its timing service. With root, Wi-Fi power-save protection also starts automatically with the receiver, whatever the AirPlay version. Earlier versions were tested on a rooted POCO F1 (LineageOS, Android 15, Magisk) and an Echo Show 5 (2nd Generation). For the 5.8.2 engine update, installation and AirPlay 2 startup have been verified on the Show; playback, synchronization and volume validation are still pending.
 
 A [Kiosk Satellite plugin](#kiosk-satellite-plugin) manages the app from a kiosk and Home Assistant. Other apps signed with the same key can take what the receiver plays, as it plays it: the [audio tap](#audio-tap).
 
@@ -71,7 +71,7 @@ Apps signed with the same key can take what the receiver plays, as it plays it, 
 - Screen off: from Android 14 a Wi-Fi lock only works with the screen on and the app in the foreground. With root, low-latency mode is forced instead; without it the device may stop answering (the POCO does).
 - Ports are fixed: 7000 (AirPlay 2) and 5000 (classic); upstream ignores `general.port`.
 - No realtime priority for the player thread: watch for underruns under load.
-- armeabi-v7a verified only on the POCO in 32-bit mode, not on a 32-bit-only device.
+- Earlier versions were used on a 32-bit-only Echo Show 5 (2nd Generation). The 5.8.2 engine builds for both ABIs, but its on-device playback validation is still pending.
 
 ## Diagnose disconnects and volume changes
 
@@ -100,8 +100,8 @@ adb -s SERIAL shell '
 
 This captures Shairport, volume broadcasts, audio/network services and crashes across app
 restarts and USB disconnections (not reboots). Rotation keeps approximately 16 MiB.
-The app logs both volume directions, queued/sent commands, antiecho decisions and engine
-lifecycle events. Leave Android volume unchanged while reproducing the issue; note the time
+With `DIAGNOSTIC_LOGS=1`, the app logs both volume directions, queued/sent commands,
+antiecho decisions and engine lifecycle events. Leave Android volume unchanged while reproducing the issue; note the time
 and whether the sender or hardware buttons were touched.
 
 Stop and retrieve **outside the repository**:
@@ -129,14 +129,22 @@ The [Dockerfile](Dockerfile) downloads the NDK and the pinned, checksum-verified
 - `make jnilibs`: only the engine, in `build/jniLibs` (for Gradle or Android Studio outside Docker).
 - `make src`: the patched upstream sources, in `build/src`.
 
-Tests, all in every build: `NowPlayingTest` and `RootScriptTest` (fake commands; it never touches the host's radio); on a rooted device also `tests/aaudio/run.sh [serial]` and `python3 tests/root-ui/check.py granted` (or `denied`). Without an Apple device, AirConnect's `cliraop -a` (ALAC) plays to classic AirPlay.
+Every full `make` build runs `NowPlayingTest`, `RootScriptTest` (fake commands; they never touch the host's radio), the APK diagnostic/JNI packaging checks and the plugin's test. Cached Docker stages may reuse previous results.
+
+Run the host mDNS regression separately after `make src`:
+
+```sh
+python3 tests/mdns/check.py build/src/shairport-sync
+```
+
+On-device checks are also separate: `tests/aaudio/run.sh [serial]` and `python3 tests/root-ui/check.py granted` (or `denied`). Without an Apple device, AirConnect's `cliraop -a` (ALAC) plays to classic AirPlay.
 
 ## Layout
 
 - `app/`: the Kotlin app — `MainActivity` (settings and status), `ReceiverService`, `Engine.kt`, `AudioTapService`, `NowPlaying`, `VolumeSync`, `SettingsReceiver` (the adb interface), `BootReceiver`, `ReceiverTileService`.
 - `native/`: the engine's build scripts, run by the Dockerfile, and its [patches](native/patches/README.md).
 - `kiosk-plugin/`: the Kiosk Satellite plugin (Java) and its test.
-- `tests/`: the on-device checks (AAudio, root UI).
+- `tests/`: host mDNS regression, APK diagnostic checks and on-device checks (AAudio, root UI).
 - `satellites/`: companion apps, **not built** — out of the Gradle build; [their README](satellites/README.md).
 - `Dockerfile`, `Makefile`: the whole build. `DESIGN.md`: how it works inside, and the audio tap protocol.
 
