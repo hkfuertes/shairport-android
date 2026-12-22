@@ -283,12 +283,11 @@ diff --git a/shairport.c b/shairport.c
 index 3cd90a1..46f6c76 100644
 --- a/shairport.c
 +++ b/shairport.c
-@@ -2672,7 +2672,7 @@ const char *av_channel_layout_name(uint64_t channel_layout) {
+@@ -2704,6 +2704,6 @@ const char *av_channel_layout_name(uint64_t channel_layout) {
  
  #endif
  
 -int main(int argc, char **argv) {
 +int shairport_main(int argc, char **argv) { // Android: called by android.c (JNI)
-   exit_init(); // initialise the exit handler to give us a clean safe exit on request
    // initialise debug messages stuff -- level 0, no elapsed time, relative time, file and line
    // debug_init(int level, int show_elapsed_time, int show_relative_time, int show_file_and_line)

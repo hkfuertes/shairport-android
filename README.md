@@ -1,6 +1,6 @@
 # Shairport
 
-An AirPlay receiver for Android 8.1 or later (arm64 and 32-bit ARM). [Shairport Sync](https://github.com/mikebrady/shairport-sync) 5.8.2 runs inside the app as a JNI library and advertises itself through Android's own mDNS. Classic AirPlay needs no root; AirPlay 2 (multi-room) needs root for [NQPTP](https://github.com/mikebrady/nqptp) 1.2.9, its timing service. With root, Wi-Fi power-save protection also starts automatically with the receiver, whatever the AirPlay version. Earlier versions were tested on a rooted POCO F1 (LineageOS, Android 15, Magisk) and an Echo Show 5 (2nd Generation). For the 5.8.2 engine update, installation and AirPlay 2 startup have been verified on the Show; playback, synchronization and volume validation are still pending.
+An AirPlay receiver for Android 8.1 or later (arm64 and 32-bit ARM). [Shairport Sync](https://github.com/mikebrady/shairport-sync) 5.9 runs inside the app as a JNI library and advertises itself through Android's own mDNS. Classic AirPlay needs no root; AirPlay 2 (multi-room) needs root for [NQPTP](https://github.com/mikebrady/nqptp) 1.2.9, its timing service. With root, Wi-Fi power-save protection also starts automatically with the receiver, whatever the AirPlay version. Earlier versions were tested on a rooted POCO F1 (LineageOS, Android 15, Magisk) and an Echo Show 5 (2nd Generation). Version 5.9 has not yet been tested on a device.
 
 A [Kiosk Satellite plugin](#kiosk-satellite-plugin) manages the app from a kiosk and Home Assistant. Other apps signed with the same key can take what the receiver plays, as it plays it: the [audio tap](#audio-tap).
 
@@ -66,12 +66,12 @@ Apps signed with the same key can take what the receiver plays, as it plays it, 
 
 - Control back to the sender (now playing controls, Android's volume) works with AirPlay 2 only: classic AirPlay's (DACP) needs the sender's `_dacp._tcp` service, which the app doesn't browse.
 - Android's volume going back to the sender is untested in AirPlay 2 multi-room groups.
-- Earlier versions showed notification progress up to the AirPlay latency (about 2 s) ahead of what was heard; this has not been revalidated with 5.8.2.
-- Home app: earlier testing only allowed adding the Generic model, and the home hub removed the accessory after a model change. These behaviors have not been revalidated with 5.8.2. HomeKit pairings still live in memory only.
+- Earlier versions showed notification progress up to the AirPlay latency (about 2 s) ahead of what was heard; this has not been revalidated with 5.9.
+- Home app: earlier testing only allowed adding the Generic model, and the home hub removed the accessory after a model change. HomeKit pairings live in memory only. [Upstream 5.9](https://github.com/mikebrady/shairport-sync/releases/tag/5.9) adds AirPlay 2 controls and artwork in Apple Home and recommends removing and re-adding existing speakers and updating affected automations. These changes have not been verified on Android.
 - Screen off: from Android 14 the app's high-performance Wi-Fi lock maps to low-latency mode, which requires the screen to be on and the app in the foreground. With root, the app attempts to force low-latency mode, falling back to high-performance mode; support depends on the ROM. Without root, the receiver may become unreachable with the screen off, as observed on the POCO in earlier testing.
-- The app does not expose a port setting and uses the defaults: 7000 (AirPlay 2) and 5000 (classic). Shairport Sync 5.8.2 itself supports `general.port`.
+- The app does not expose a port setting and uses the defaults: 7000 (AirPlay 2) and 5000 (classic). Shairport Sync itself supports `general.port`.
 - No realtime priority for the player thread: watch for underruns under load.
-- Earlier versions were used on a 32-bit-only Echo Show 5 (2nd Generation). The 5.8.2 engine builds for both ABIs, but its on-device playback validation is still pending.
+- Earlier versions were used on a 32-bit-only Echo Show 5 (2nd Generation). The 5.9 engine builds for both ABIs, but its on-device playback validation is still pending.
 
 ## Diagnose disconnects and volume changes
 

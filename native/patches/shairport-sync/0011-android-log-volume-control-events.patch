@@ -17,24 +17,22 @@ low-rate control events appear without enabling verbose audio logs.
      plist_dict_set_item(response_plist, "vv", plist_new_uint(config.vv));
      // Local volume handling must not affect the volume capability advertised to the sender.
      plist_dict_set_item(response_plist, "volumeControlType",
-@@ -3245,6 +3247,8 @@
+@@ -3449,5 +3451,7 @@
  
      if (!strncmp(cp, "volume: ", strlen("volume: "))) {
        float volume = atof(cp + strlen("volume: "));
 +      inform("Volume protocol SET_PARAMETER connection=%d db=%.6f", conn->connection_number,
 +             volume);
-       debug(3, "Connection %d: request to set AirPlay Volume to: %f.", conn->connection_number,
-             volume);
+       debug_conn(3, conn, "request to set AirPlay Volume to: %f.", volume);
        // if we are playing, go ahead and change the volume
-@@ -3339,13 +3343,15 @@
+@@ -3540,12 +3544,14 @@
  
    if ((req->content) && (req->contentlength == strlen("volume\r\n")) &&
        strstr(req->content, "volume") == req->content) {
 +    double volume = suggested_volume(conn);
 +    inform("Volume protocol GET_PARAMETER connection=%d db=%.6f", conn->connection_number, volume);
-     debug(2, "Connection %d: current volume (%.6f) requested", conn->connection_number,
--          suggested_volume(conn));
-+          volume);
+-    debug_conn(2, conn, "current volume (%.6f) requested", suggested_volume(conn));
++    debug_conn(2, conn, "current volume (%.6f) requested", volume);
  
      char *p = malloc(128); // will be automatically deallocated with the response is deleted
      if (p) {
