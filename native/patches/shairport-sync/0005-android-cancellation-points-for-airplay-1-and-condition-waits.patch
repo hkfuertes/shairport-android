@@ -54,8 +54,8 @@ index 1be6975..2a47b15 100644
 +++ b/player.c
 @@ -2789,6 +2789,7 @@ static abuf_t *buffer_get_frame(rtsp_conn_info *conn, int resync_requested) {
          // if (rc)
-         debug(3, "pthread_cond_timedwait returned error code %d.", rc);
-       // debug(1, "waited");
+         debug_conn(3, conn, "pthread_cond_timedwait returned error code %d.", rc);
+         // debug(1, "waited");
 +      pthread_testcancel(); // not on Bionic: a stopped session would wait here for good
  #endif
  #ifdef COMPILE_FOR_OSX

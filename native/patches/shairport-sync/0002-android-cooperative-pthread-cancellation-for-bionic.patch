@@ -202,14 +202,17 @@ index 97d3ffe..ab38bce 100644
    }
  
    if (descriptor->error_code) {
-@@ -110,6 +111,7 @@ void *buffered_tcp_reader(void *arg) {
-   socklen_t addr_size = sizeof(remote_addr);
-   int finished = 0;
-   int fd = accept(descriptor->sock_fd, (struct sockaddr *)&remote_addr, &addr_size);
-+  pthread_testcancel();
-   // debug(1, "buffered_tcp_reader: the client has opened a buffered audio link.");
+@@ -116,5 +117,6 @@ void *buffered_tcp_reader(void *arg) {
+   do {
+     addr_size = sizeof(remote_addr);
+     fd = accept(descriptor->sock_fd, (struct sockaddr *)&remote_addr, &addr_size);
++    if (fd < 0 && errno == EINTR) pthread_testcancel();
+   } while ((fd < 0) && (errno == EINTR));
+   if (fd < 0) {
+@@ -138,2 +140,3 @@ void *buffered_tcp_reader(void *arg) {
    // intptr_t pfd = fd;
    pthread_cleanup_push(socket_cleanup, (void *)&fd);
++  pthread_testcancel();
 @@ -122,6 +124,7 @@ void *buffered_tcp_reader(void *arg) {
      while (descriptor->buffer_occupancy == descriptor->buffer_max_size) {
        if (pthread_cond_wait(&descriptor->not_full_cv, &descriptor->mutex))

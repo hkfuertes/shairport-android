@@ -52,7 +52,7 @@ get() {
   echo "$3  /tmp/src.tar.gz" | sha256sum -c -
   mkdir -p "/src/$1" && tar -xzf /tmp/src.tar.gz -C "/src/$1" --strip-components=1 && rm /tmp/src.tar.gz
 }
-get shairport-sync 28b969a4137090d59c7fc8c18c2e1665d6ef7822 a6008b424152ff2fd9df14ab4782d3900c2005fc71bba9b6b6c1a78d0dbdc60f
+get shairport-sync 43e54632377e80e9486aa09a9cadcc057bf50c3e 0953f210e3e848a920ca5702a534df766574471c3112b3851f7ccb98d6d5f93d
 get nqptp ab8fb67483411640fd7f1e193889482f2421c37c 3e90e2ea1f52f5c1559a5a46b2cdadb46ac6532a08a34f8cd7e77aa39f6a90c7
 EOF
 COPY native/patches /patches
